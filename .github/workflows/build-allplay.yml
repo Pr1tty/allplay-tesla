@@ -2,9 +2,14 @@ name: Build allplay-tesla (Ubuntu 24.04)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-allplay.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -55,3 +60,11 @@ jobs:
           name: allplay-tesla-dist
           path: allplay-tesla-dist.tar.gz
           retention-days: 7
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "ci-build-${GITHUB_RUN_NUMBER}" allplay-tesla-dist.tar.gz \
+            --title "allplay-tesla CI build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated build of allplay-tesla; workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
