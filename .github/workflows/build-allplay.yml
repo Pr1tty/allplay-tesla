@@ -1,0 +1,57 @@
+name: Build allplay-tesla (Ubuntu 24.04)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            g++ cmake make pkg-config openssl libssl-dev libbluetooth-dev libdbus-1-dev dbus-daemon \
+            libavformat-dev libexpat1-dev libcurl4-openssl-dev libavcodec-dev libavutil-dev \
+            libswscale-dev libswresample-dev libva-dev libasound2-dev libopus-dev zlib1g-dev \
+            libcairo2-dev libx11-dev libxrender-dev libxcomposite-dev libxdamage1 xauth xvfb \
+            xdotool python3 perl fonts-dejavu-core curl ca-certificates
+
+      - name: Prepare Qt 4.8.7 headers
+        run: |
+          mkdir -p "$RUNNER_TEMP/qt4"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/qt4.deb" \
+            "https://old-releases.ubuntu.com/ubuntu/pool/universe/q/qt4-x11/libqt4-dev_4.8.7+dfsg-7ubuntu3_amd64.deb"
+          dpkg-deb -x "$RUNNER_TEMP/qt4.deb" "$RUNNER_TEMP/qt4"
+          ls -l "$RUNNER_TEMP/qt4/usr/include/qt4/QtCore/QObject" \
+                "$RUNNER_TEMP/qt4/usr/include/qt4/QtCore/qglobal.h"
+          grep -m1 'QT_VERSION_STR' "$RUNNER_TEMP/qt4/usr/include/qt4/QtCore/qglobal.h"
+
+      - name: Build FFmpeg static libavformat
+        run: ./scripts/build-ffmpeg.sh --jobs "$(nproc)"
+
+      - name: Build allplay-tesla
+        env:
+          QT4_INCLUDE: ${{ runner.temp }}/qt4/usr/include/qt4
+        run: ./scripts/build.sh --jobs "$(nproc)"
+
+      - name: Package dist
+        run: |
+          cmake --install build/release --prefix dist/allplay-tesla
+          tar -C dist -czf allplay-tesla-dist.tar.gz allplay-tesla
+          ls -l allplay-tesla-dist.tar.gz
+          tar -tzf allplay-tesla-dist.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: allplay-tesla-dist
+          path: allplay-tesla-dist.tar.gz
+          retention-days: 7
